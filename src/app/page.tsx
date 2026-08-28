@@ -32,6 +32,51 @@ const EMPTY_PRESETS: PresetMap = {
   timer: [],
 };
 
+// Row-based packing: scan the board top-to-bottom, left-to-right, and place
+// each new widget in the first spot that doesn't overlap an existing one.
+// Falls back to a diagonal cascade only if the board is genuinely full.
+function rectsOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+  gap: number
+): boolean {
+  return (
+    a.x < b.x + b.width + gap &&
+    a.x + a.width + gap > b.x &&
+    a.y < b.y + b.height + gap &&
+    a.y + a.height + gap > b.y
+  );
+}
+
+function findSpawnPosition(
+  existing: WidgetInstance[],
+  width: number,
+  height: number
+): { x: number; y: number } {
+  const margin = 24;
+  const gap = 20;
+  const step = 40;
+  const dockClearance = 110; // keep clear of the dock at the bottom
+
+  const viewportW = typeof window !== "undefined" ? window.innerWidth : 1280;
+  const viewportH = typeof window !== "undefined" ? window.innerHeight : 800;
+  const maxX = Math.max(margin, viewportW - width - margin);
+  const maxY = Math.max(margin, viewportH - height - dockClearance);
+
+  for (let y = margin; y <= maxY; y += step) {
+    for (let x = margin; x <= maxX; x += step) {
+      const candidate = { x, y, width, height };
+      const overlaps = existing.some((w) => rectsOverlap(candidate, w.rect, gap));
+      if (!overlaps) return { x, y };
+    }
+  }
+
+  // Board is full — fall back to a gentle diagonal cascade so new widgets
+  // are at least visible and separated, rather than stacking exactly.
+  const offset = (existing.length % 8) * 28;
+  return { x: margin + offset, y: margin + offset };
+}
+
 export default function BoardPage() {
   const [instances, setInstances] = useState<WidgetInstance[]>([]);
   const [presets, setPresets] = useState<PresetMap>(EMPTY_PRESETS);
@@ -86,15 +131,14 @@ export default function BoardPage() {
         return prev.filter((w) => w.instanceId !== existing.instanceId);
       }
       const def = WIDGET_DEFS[type];
-      const countOfType = prev.length;
-      const offset = (countOfType % 6) * 28;
+      const { x, y } = findSpawnPosition(prev, def.defaultRect.width, def.defaultRect.height);
       zCounter.current += 1;
       const instance: WidgetInstance = {
         instanceId: newId(),
         type,
         rect: {
-          x: 60 + offset,
-          y: 60 + offset,
+          x,
+          y,
           width: def.defaultRect.width,
           height: def.defaultRect.height,
         },

@@ -1,6 +1,7 @@
 "use client";
 
 import { Maximize, Minimize } from "lucide-react";
+import { useRef } from "react";
 import { WIDGET_DEFS, WIDGET_ORDER } from "@/lib/widgetRegistry";
 import { WidgetType } from "@/lib/types";
 
@@ -23,6 +24,20 @@ export function Dock({
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
 }) {
+  // Guards against the "ghost click" some touch devices fire right after a
+  // tap, which otherwise triggers onToggle twice in the same instant and
+  // makes a widget appear then immediately disappear.
+  const lastToggleRef = useRef<{ type: WidgetType | null; time: number }>({ type: null, time: 0 });
+
+  function handleToggle(type: WidgetType) {
+    const now = Date.now();
+    if (lastToggleRef.current.type === type && now - lastToggleRef.current.time < 400) {
+      return;
+    }
+    lastToggleRef.current = { type, time: now };
+    onToggle(type);
+  }
+
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[9999] flex justify-center">
       <div className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-dock px-2.5 py-2 shadow-dock ring-1 ring-white/10">
@@ -33,7 +48,7 @@ export function Dock({
           return (
             <button
               key={type}
-              onClick={() => onToggle(type)}
+              onClick={() => handleToggle(type)}
               className={`group relative flex flex-col items-center gap-0.5 rounded-2xl px-3.5 py-1.5 transition-colors ${
                 active ? accentBg[def.accent] : "hover:bg-white/10"
               }`}
